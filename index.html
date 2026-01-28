@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>さんすうゲーム：たしざん・ひきざん</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --bg-body: #f7f9fc;
+            --accent-easy: #ffb142;
+            --accent-level: #00cec9;
+            --accent-hissan: #ff7675;
+            --accent-hard: #6c5ce7;
+            --stamp-bg: #e3f2fd;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: var(--bg-body);
+            height: 100svh;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        #app-container {
+            position: relative;
+            height: 100svh;
+            display: flex;
+            flex-direction: column;
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+            background: white; z-index: 100;
+        }
+
+        #start-screen { display: flex; overflow-y: auto; padding: 20px 0; }
+        .menu-title { font-size: 1.8rem; color: #2d3436; margin-bottom: 20px; text-align: center; }
+        .mode-container { 
+            display: grid; 
+            grid-template-columns: repeat(2, 1fr); 
+            gap: 12px; 
+            padding: 10px;
+            width: 90%;
+        }
+        .mode-card {
+            padding: 15px; border-radius: 20px; border: 4px solid #eee;
+            cursor: pointer; transition: all 0.2s; text-align: center;
+            display: flex; flex-direction: column; align-items: center; gap: 5px;
+            font-weight: bold;
+        }
+        .mode-card.easy { border-color: var(--accent-easy); background: #fffaf0; }
+        .mode-card.level { border-color: var(--accent-level); background: #f0ffff; }
+        .mode-card.hissan { border-color: var(--accent-hissan); background: #fffafa; }
+        .mode-card.hard { border-color: var(--accent-hard); background: #f3f0ff; }
+
+        .game-header {
+            height: 44px; display: flex; justify-content: space-between;
+            align-items: center; padding: 0 15px; background: #f8f9fa; flex-shrink: 0;
+            border-bottom: 1px solid #eee;
+        }
+        .level-badge { background: #fdcb6e; padding: 4px 12px; border-radius: 15px; font-weight: bold; font-size: 0.8rem; }
+
+        .main-game-area { 
+            flex: 1; 
+            display: flex; 
+            flex-direction: column; 
+            padding: 10px; 
+            gap: 10px; 
+            min-height: 0; 
+            overflow: hidden; 
+        }
+        
+        .problem-box { 
+            flex: 1; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            position: relative;
+            min-height: 0;
+        }
+
+        #level-problem-text { 
+            font-size: clamp(1.8rem, 8vh, 3.5rem); 
+            font-weight: bold; 
+            color: #2d3436; 
+            text-align: center; 
+            margin: 5px 0; 
+        }
+        
+        #visual-area { 
+            display: none; gap: 5px; flex-wrap: wrap; justify-content: center; 
+            margin-bottom: 5px; padding: 10px; border: 2px dashed #eee; border-radius: 15px; 
+            width: 90%; max-height: 40%; overflow-y: auto;
+        }
+        .item { font-size: clamp(1.5rem, 6vh, 2.2rem); position: relative; }
+        .item.dimmed { opacity: 0.3; filter: grayscale(1); }
+        .item.dimmed::after { content: "✕"; position: absolute; top: 0; left: 0; color: #ff7675; font-size: 0.8em; font-weight: bold; }
+
+        #hissan-table { 
+            font-size: clamp(1.5rem, 7vh, 2.8rem); 
+            font-weight: bold; 
+            border-collapse: collapse; 
+            display: none; 
+        }
+        #hissan-table td { width: clamp(40px, 10vw, 60px); text-align: center; position: relative; padding: 2px; }
+        .line { border-bottom: 4px solid #2d3436; }
+        .op-sym { position: absolute; left: -30px; bottom: 5px; font-size: 2rem; color: #ff7675; }
+
+        .ans-slot {
+            width: 100%; height: clamp(50px, 14vh, 70px); 
+            border: 3px solid #eee; border-radius: 10px;
+            display: flex; align-items: center; justify-content: center; 
+            font-size: clamp(1.5rem, 7vh, 2.5rem); cursor: pointer;
+        }
+        .ans-slot.active { border-color: #0984e3; background: #e1f5fe; }
+        .ans-slot.filled { color: #e17055; }
+        .ans-slot.wrong { border-color: #d63031; color: #d63031; background: #fff5f5; }
+
+        .keypad {
+            height: 35vh;
+            background: #f8f9fa; border-radius: 20px;
+            padding: 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+            flex-shrink: 0;
+        }
+        .num-btn {
+            background: white; border: 2px solid #dfe6e9; border-radius: 12px;
+            font-size: 1.4rem; font-weight: bold; cursor: pointer;
+            box-shadow: 0 3px 0 #dfe6e9; display: flex; align-items: center; justify-content: center;
+        }
+        .num-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #dfe6e9; }
+        .num-btn.back { background: #fab1a0; border-color: #e17055; box-shadow: 0 3px 0 #e17055; color: white; }
+        .num-btn.ok { background: #55efc4; border-color: #00b894; box-shadow: 0 3px 0 #00b894; color: white; }
+
+        .stamp-tray {
+            height: 48px; background: var(--stamp-bg); border-top: 3px dashed #b2ebf2;
+            display: flex; align-items: center; padding: 0 10px; gap: 4px; justify-content: space-around;
+            flex-shrink: 0;
+        }
+        .stamp-hole { width: 30px; height: 30px; border-radius: 50%; border: 2px dashed #b2ebf2; display: flex; align-items: center; justify-content: center; background: white; font-size: 14px; }
+
+        #feedback { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 80px; z-index: 500; display: none; pointer-events: none; }
+
+        @media screen and (max-height: 450px) {
+            .main-game-area { flex-direction: row; align-items: center; gap: 20px; }
+            .problem-box { flex: 1.2; height: 100%; }
+            .keypad { flex: 1; height: 100%; grid-template-columns: repeat(4, 1fr); padding: 4px; }
+            .num-btn { font-size: 1.2rem; height: auto; }
+            .game-header, .stamp-tray { height: 32px; font-size: 0.7rem; }
+            .stamp-hole { width: 22px; height: 22px; font-size: 10px; }
+            #visual-area { max-height: 50%; }
+            #hissan-table { font-size: 1.8rem; }
+            #hissan-table td { width: 40px; }
+            .ans-slot { height: 45px; font-size: 1.8rem; }
+            .num-btn.ok { grid-column: span 2; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="start-screen" class="screen">
+        <h1 class="menu-title">たしざん ・ ひきざん</h1>
+        <div class="mode-container">
+            <div class="mode-card easy" onclick="startGame('easy')"><span>🍎</span> かぞえる</div>
+            <div class="mode-card level" onclick="startGame('level')"><span>⚡</span> アップ</div>
+            <div class="mode-card hissan" onclick="startGame('hissan')"><span>📝</span> ひっさん</div>
+            <div class="mode-card hard" onclick="startGame('hard')"><span>👿</span> げきむず</div>
+        </div>
+    </div>
+
+    <div class="game-header">
+        <div class="level-badge" id="lv-display">Lv.1</div>
+        <div id="count-display">あと 10もん</div>
+    </div>
+
+    <div class="main-game-area">
+        <div class="problem-box">
+            <div id="feedback"></div>
+            <div id="visual-area"></div>
+            <div id="level-problem-text"></div>
+            <table id="hissan-table">
+                <tr><td></td><td id="h-d1-100"></td><td id="h-d1-10"></td><td id="h-d1-1"></td></tr>
+                <tr class="line">
+                    <td><span class="op-sym" id="hissan-op">-</span></td>
+                    <td id="h-d2-100"></td><td id="h-d2-10"></td><td id="h-d2-1"></td>
+                </tr>
+                <tr>
+                    <td><div class="ans-slot" id="box-1000" onclick="setStep('1000')"></div></td>
+                    <td><div class="ans-slot" id="box-100" onclick="setStep('100')"></div></td>
+                    <td><div class="ans-slot" id="box-10" onclick="setStep('10')"></div></td>
+                    <td><div class="ans-slot" id="box-1" onclick="setStep('1')"></div></td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="keypad" id="main-keypad">
+            <button class="num-btn" onclick="tapNum(7)">7</button>
+            <button class="num-btn" onclick="tapNum(8)">8</button>
+            <button class="num-btn" onclick="tapNum(9)">9</button>
+            <button class="num-btn" onclick="tapNum(4)">4</button>
+            <button class="num-btn" onclick="tapNum(5)">5</button>
+            <button class="num-btn" onclick="tapNum(6)">6</button>
+            <button class="num-btn" onclick="tapNum(1)">1</button>
+            <button class="num-btn" onclick="tapNum(2)">2</button>
+            <button class="num-btn" onclick="tapNum(3)">3</button>
+            <button class="num-btn" onclick="tapNum(0)">0</button>
+            <button class="num-btn back" onclick="tapBack()">消す</button>
+            <button class="num-btn ok" id="ok-btn" onclick="tapOK()">OK</button>
+        </div>
+    </div>
+
+    <div class="stamp-tray" id="stamp-tray"></div>
+
+    <div id="goal-screen" class="screen">
+        <div style="font-size:60px;">🏆</div>
+        <h2 id="goal-title">おわり！</h2>
+        <div id="goal-stats" style="margin-bottom: 20px; font-weight: bold;"></div>
+        <button class="num-btn" style="padding: 10px 40px; background:#55efc4;" onclick="backToMenu()">もどる</button>
+    </div>
+</div>
+
+<script>
+    let audioCtx = null;
+    function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    function playSound(freqs, duration=0.2) {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+        freqs.forEach(f => {
+            const osc = audioCtx.createOscillator();
+            osc.frequency.setValueAtTime(f, now);
+            osc.connect(gain); osc.start(); osc.stop(now + duration);
+        });
+        gain.connect(audioCtx.destination);
+    }
+
+    const animals = ["🐱","🦁","🐻","🐨","🐼","🐯","🐷","🐘"];
+    let gameMode = '', currentLv = 1, solvedTotal = 0, correctTotal = 0, problem = {}, currentStep = "1", userInput = "", isLocked = false;
+    let hissanAnswers = { "1": "", "10": "", "100": "", "1000": "" };
+
+    function startGame(mode) {
+        initAudio(); gameMode = mode; solvedTotal = 0; correctTotal = 0; currentLv = 1; isLocked = false;
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('goal-screen').style.display = 'none';
+        
+        const tray = document.getElementById('stamp-tray'); tray.innerHTML = '';
+        for(let i=0; i<10; i++) {
+            const hole = document.createElement('div'); hole.className = 'stamp-hole'; hole.id = 'hole-' + i;
+            tray.appendChild(hole);
+        }
+        nextProblem();
+    }
+
+    function nextProblem() {
+        userInput = ""; hissanAnswers = { "1": "", "10": "", "100": "", "1000": "" };
+        const visual = document.getElementById('visual-area');
+        const probText = document.getElementById('level-problem-text');
+        const table = document.getElementById('hissan-table');
+        visual.style.display = 'none'; probText.style.display = 'none'; table.style.display = 'none';
+
+        // 50%の確率で足し算か引き算を決定
+        const isPlus = Math.random() > 0.5;
+        let n1, n2, ans, op = isPlus ? "+" : "-";
+
+        if(gameMode === 'easy') {
+            visual.style.display = 'flex'; probText.style.display = 'block'; visual.innerHTML = "";
+            if(isPlus) {
+                n1 = r(5, 1); n2 = r(5, 1); ans = n1 + n2;
+                for(let i=0; i<n1; i++) visual.innerHTML += `<span class="item">🍎</span>`;
+                visual.innerHTML += `<span style="font-size:1.5rem; margin:0 5px; align-self:center;">と</span>`;
+                for(let i=0; i<n2; i++) visual.innerHTML += `<span class="item">🍎</span>`;
+            } else {
+                n1 = r(10, 5); n2 = r(n1-1, 1); ans = n1 - n2;
+                for(let i=0; i<n1; i++) {
+                    const isEaten = (i >= n1 - n2);
+                    visual.innerHTML += `<span class="item ${isEaten?'dimmed':''}">🍌</span>`;
+                }
+            }
+        } else if(gameMode === 'level') {
+            const limit = (currentLv===1) ? 10 : (currentLv===2 ? 20 : 50);
+            if(isPlus) {
+                n1 = r(limit-5, 2); n2 = r(limit-n1, 2); ans = n1 + n2;
+            } else {
+                n1 = r(limit, 5); n2 = r(n1-1, 1); ans = n1 - n2;
+            }
+            probText.style.display = 'block';
+        } else if(gameMode === 'hissan' || gameMode === 'hard') {
+            table.style.display = 'table';
+            const range = (gameMode === 'hissan') ? (currentLv*200) : 999;
+            const min = (gameMode === 'hissan') ? 20 : 200;
+            if(isPlus) {
+                n1 = r(range, min); n2 = r(range, min); ans = n1 + n2;
+            } else {
+                n1 = r(range+min, min*2); n2 = r(n1-10, min); ans = n1 - n2;
+            }
+            setupHissan(n1, n2, ans, op);
+        }
+
+        problem = { n1, n2, ans, op };
+        if(gameMode !== 'hissan' && gameMode !== 'hard') renderLevelText();
+    }
+
+    function setupHissan(n1, n2, ans, op) {
+        document.getElementById('hissan-op').innerText = op;
+        const setH = (num, row) => {
+            const s = num.toString().padStart(3, ' ');
+            document.getElementById(`h-d${row}-100`).innerText = s[0].trim();
+            document.getElementById(`h-d${row}-10`).innerText = s[1].trim();
+            document.getElementById(`h-d${row}-1`).innerText = s[2];
+        };
+        setH(n1, 1); setH(n2, 2);
+        const ansStr = ans.toString();
+        ["1", "10", "100", "1000"].forEach(id => {
+            const b = document.getElementById('box-'+id); b.innerText = ""; b.className = 'ans-slot';
+            const val = parseInt(id);
+            const show = (ans >= val || id === "1");
+            b.parentElement.style.visibility = show ? 'visible' : 'hidden';
+        });
+        currentStep = "1"; updateHissanFocus();
+    }
+
+    function renderLevelText() {
+        const display = userInput === "" ? "?" : userInput;
+        const opColor = problem.op === "+" ? "#ff7675" : "#0984e3";
+        document.getElementById('level-problem-text').innerHTML = 
+            `${problem.n1} <span style="color:${opColor}">${problem.op}</span> ${problem.n2} = <span style="color:#2d3436">${display}</span>`;
+    }
+
+    function r(max, min=1) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+    function setStep(id) { if(!isLocked) { currentStep = id; updateHissanFocus(); playSound([660], 0.05); } }
+
+    function updateHissanFocus() {
+        document.querySelectorAll('.ans-slot').forEach(s => s.classList.remove('active'));
+        const activeBox = document.getElementById('box-' + currentStep);
+        if(activeBox) activeBox.classList.add('active');
+    }
+
+    function tapNum(n) {
+        if(isLocked) return;
+        playSound([440, 880], 0.1);
+        if(gameMode === 'easy' || gameMode === 'level') {
+            if(userInput.length < 4) userInput += n.toString(); 
+            renderLevelText();
+        } else {
+            const b = document.getElementById('box-' + currentStep);
+            b.innerText = n; b.classList.add('filled');
+            hissanAnswers[currentStep] = n.toString();
+            const steps = ["1", "10", "100", "1000"];
+            let idx = steps.indexOf(currentStep);
+            if(idx < steps.length-1) {
+                let next = steps[idx+1];
+                if(document.getElementById('box-'+next).parentElement.style.visibility !== 'hidden') {
+                    currentStep = next; updateHissanFocus();
+                }
+            }
+        }
+    }
+
+    function tapBack() {
+        if(isLocked) return;
+        if(gameMode==='easy' || gameMode==='level') { userInput = userInput.slice(0,-1); renderLevelText(); }
+        else { const b = document.getElementById('box-'+currentStep); b.innerText = ""; hissanAnswers[currentStep] = ""; }
+    }
+
+    function tapOK() {
+        if(isLocked || (userInput === "" && (gameMode==='easy'||gameMode==='level'))) return;
+        let correct = false;
+        if(gameMode==='easy' || gameMode==='level') {
+            correct = parseInt(userInput) === problem.ans;
+        } else {
+            const finalInput = (hissanAnswers["1000"] + hissanAnswers["100"] + hissanAnswers["10"] + hissanAnswers["1"]).trim();
+            if(finalInput === "") return;
+            correct = parseInt(finalInput) === problem.ans;
+        }
+        checkResult(correct);
+    }
+
+    function checkResult(isCorrect) {
+        isLocked = true;
+        const fb = document.getElementById('feedback');
+        fb.style.display = 'block';
+        if(isCorrect) {
+            playSound([880, 1320], 0.3); fb.innerText = "⭕"; fb.style.color = "red";
+            correctTotal++;
+            document.getElementById('hole-'+solvedTotal).innerHTML = `<span>${animals[r(7,0)]}</span>`;
+        } else {
+            playSound([200, 180], 0.4); fb.innerText = "❌"; fb.style.color = "gray";
+            document.getElementById('hole-'+solvedTotal).innerHTML = `<span>💨</span>`;
+        }
+        solvedTotal++;
+        document.getElementById('count-display').innerText = "あと " + (10 - solvedTotal) + "もん";
+        document.getElementById('lv-display').innerText = "Lv." + currentLv;
+        setTimeout(() => {
+            fb.style.display = 'none';
+            if(solvedTotal >= 10) showGoal();
+            else { if(solvedTotal===3) currentLv=2; if(solvedTotal===7) currentLv=3; nextProblem(); isLocked = false; }
+        }, 1000);
+    }
+
+    function showGoal() {
+        document.getElementById('goal-screen').style.display = 'flex';
+        document.getElementById('goal-stats').innerText = `10もん中 ${correctTotal}もん正解！`;
+        if(correctTotal >= 8) confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+    }
+
+    function backToMenu() {
+        document.getElementById('goal-screen').style.display = 'none';
+        document.getElementById('start-screen').style.display = 'flex';
+    }
+</script>
+</body>
+</html>
